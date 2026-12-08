@@ -20,7 +20,6 @@ const uint16_t THROTTLE_ZERO = 20;
 const uint16_t REAR_RAMP_US_PER_FRAME = 20;
 
 const uint8_t PROTOCOL_VERSION = 4;
-const unsigned long LINK_TIMEOUT_MS = 500;
 const unsigned long ARM_HOLD_MS = 1000;
 
 volatile uint16_t requestedLiftTicks = ESC_MIN_US * 2U;
@@ -70,7 +69,7 @@ ISR(TIMER1_COMPB_vect) {
 
     if (leftTarget == ESC_MIN_US * 2U &&
         rightTarget == ESC_MIN_US * 2U) {
-      // Neutral and failsafe stop both rear motors next frame.
+      // Minimum commands stop both rear motors on the next frame.
       frameLeftTicks = leftTarget;
       frameRightTicks = rightTarget;
     } else {
@@ -209,7 +208,6 @@ bool havePacket = false;
 bool remoteReady = false;
 
 unsigned long zeroSince = 0;
-unsigned long lastPacket = 0;
 unsigned long lastPrint = 0;
 
 uint16_t latestPot = 0;
@@ -223,16 +221,6 @@ void stopAll() {
   holdingZero = false;
 
   setOutputs(ESC_MIN_US, ESC_MIN_US, ESC_MIN_US);
-}
-
-void checkLink() {
-  if (havePacket && millis() - lastPacket >= LINK_TIMEOUT_MS) {
-    stopAll();
-    havePacket = false;
-    remoteReady = false;
-
-    Serial.println(F("FAILSAFE: all three motors minimum"));
-  }
 }
 
 uint16_t throttleToPulse(uint16_t value) {
@@ -288,7 +276,6 @@ void acceptControl(
   bool ready
 ) {
   havePacket = true;
-  lastPacket = millis();
   remoteReady = ready;
 
   latestPot = pot;
@@ -381,8 +368,6 @@ void setup() {
 }
 
 void loop() {
-  checkLink();
-
   if (radio.available()) {
     uint8_t packet[RH_NRF905_MAX_MESSAGE_LEN];
     uint8_t length = sizeof(packet);
@@ -392,8 +377,6 @@ void loop() {
       radio.setModeRx();
     }
   }
-
-  checkLink();
 
   if (millis() - lastPrint >= 250UL) {
     lastPrint = millis();
@@ -432,7 +415,7 @@ void loop() {
     Serial.print(F(" STATE="));
 
     if (!havePacket) {
-      Serial.println(F("NO_LINK"));
+      Serial.println(F("WAIT_PACKET"));
     } else if (!remoteReady) {
       Serial.println(F("CALIBRATING"));
     } else if (!armed) {
